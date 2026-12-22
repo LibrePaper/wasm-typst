@@ -3,7 +3,7 @@
 //! Each one wraps the shared implementation in `wasm_helpers::abi`.
 //! They are written out rather than generated because a `#[no_mangle]` export
 //! has to be compiled into the `cdylib` that ships and cannot be inherited from
-//! a dependency -- and because nineteen signatures you can read beat a macro
+//! a dependency -- and because signatures you can read beat a macro
 //! that writes them and reports its errors somewhere else.
 //!
 //! Three of them are this module's alone. `needs` and `needs_ptr` say what the

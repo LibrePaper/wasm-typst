@@ -18,6 +18,7 @@
 /// other renderer.
 pub use wasm_helpers::{diagnostic, page};
 
+pub mod provenance;
 pub mod typst;
 
 #[cfg(all(target_arch = "wasm32", feature = "exports"))]

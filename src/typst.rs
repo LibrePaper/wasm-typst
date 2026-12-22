@@ -414,8 +414,51 @@ pub fn compile_html(
     fonts: FontFiles,
     today: Option<Today>,
 ) -> Outcome {
+    compile_html_observed(source, name, files, fonts, today, |_, _, _| {})
+}
+
+// Lab hook. Borrow the real document and world before moving it into LAST_DOCUMENT.
+pub fn compile_html_observed(
+    source: &str,
+    name: &str,
+    files: Files,
+    fonts: FontFiles,
+    today: Option<Today>,
+    observe: impl FnOnce(&dyn World, &typst_html::HtmlDocument, &str),
+) -> Outcome {
+    thread_local! {
+        static MAIN: RefCell<Option<Source>> = const { RefCell::new(None) };
+    }
+    let id = main_id(name);
+    let main = MAIN.with_borrow_mut(|slot| {
+        let Some(previous) = slot.as_mut().filter(|s| s.id() == id) else {
+            return slot.insert(Source::new(id, source.to_owned())).clone();
+        };
+        let old = previous.text();
+        if old != source {
+            let same = |(a, b): &(char, char)| a == b;
+            let prefix: usize = old
+                .chars()
+                .zip(source.chars())
+                .take_while(same)
+                .map(|(c, _)| c.len_utf8())
+                .sum();
+            let suffix: usize = old[prefix..]
+                .chars()
+                .rev()
+                .zip(source[prefix..].chars().rev())
+                .take_while(same)
+                .map(|(c, _)| c.len_utf8())
+                .sum();
+            previous.edit(
+                prefix..old.len() - suffix,
+                &source[prefix..source.len() - suffix],
+            );
+        }
+        previous.clone()
+    });
     let world = DocumentWorld {
-        main: Source::new(main_id(name), source.to_string()),
+        main,
         library: html_library(),
         files,
         fonts: self::fonts(fonts),
@@ -433,6 +476,9 @@ pub fn compile_html(
             // completion reads carries the same attributes.
             sources = stamp_source_positions(&mut document, &world);
             let html = typst_html::html(&document, &typst_html::HtmlOptions::default());
+            if let Ok(ref ordinary) = html {
+                observe(&world, &document, ordinary);
+            }
             // Label and reference completion reads the last document that
             // compiled, so a document that is broken mid-edit still completes.
             LAST_DOCUMENT.with(|last| *last.borrow_mut() = Some(LastDocument::Html(document)));
